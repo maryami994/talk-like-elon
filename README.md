@@ -30,16 +30,80 @@ ui/                               web interface
 
 ## Dataset
 
-- Built from the English interview transcripts at elon-musk-interviews.com
-- Each pair has an interviewer question and Elon Musk's answer
-- Cleaned to **826 pairs**: transcript notes removed, cut-off answers trimmed, event moderation and duplicates removed
-- Split by interview, so no interview appears in more than one split:
+The dataset has **826 question and answer pairs**: an interviewer's question and Elon Musk's answer to it. It is stored in `data/elon_qa.json` and built entirely by the data section of `notebook.ipynb`.
+ 
+### Source and collection
+ 
+- **Source:** the English transcripts of the Elon Musk Interviews blog (`elonmuskinterviews.wordpress.com`, category *English*). The blog transcribes public interviews, talks and podcasts; its German translations live at `elon-musk-interviews.com`.
+- **Scraper:** Python with `requests` and `BeautifulSoup`. It walks the category pages (`/category/english/page/N/`) until no new post appears and found **57 English posts**. German and Spanish versions are skipped.
+- **Politeness:** one request per second and a browser-style User-Agent.
+- **Extraction:** only the article body is parsed. Parsing stops at the footer (sharing buttons, related posts), so nothing but transcript text is used.
+ 
+### Building pairs
+ 
+- Every turn in a transcript starts with a bold speaker label, for example **Elon Musk:**. Paragraphs without a label continue the previous speaker, because long answers span several paragraphs. Consecutive turns by the same speaker are merged.
+- A speaker whose label contains "elon" (or is "Musk") counts as Elon. Everyone else is the question side: interviewers, panelists, moderators and audience members.
+- A **pair** is an Elon turn that directly follows a non-Elon turn. The question is only that one preceding turn, with no earlier history, which matches the service: every question is answered on its own.
+- Posts that are presentations or monologues without an interviewer produce no pairs. Of the 57 posts, 51 produced at least one pair.
+ 
+### Cleaning and filtering
+ 
+Text cleaning:
+ 
+- stage directions in parentheses, such as (laughs) or (applause), removed
+- timestamps such as 18:31 removed
+- square brackets added by the transcriber dropped, their text kept
+- curly and low quotation marks normalised to plain quotes
+- extra whitespace collapsed, missing spaces after sentence ends restored, leading ellipses removed
+ 
+Filters on each pair:
+ 
+| Filter | Value | Why |
+|---|---|---|
+| Minimum question length | 5 words | one-word or very short questions cannot be understood without the earlier conversation |
+| Maximum question length | 100 words | removes presenter and host speeches that are not questions |
+| Filler openers | questions under 12 words starting with yeah, yes, no, right, okay, so, and, but, wow, well, exactly, sure, really, oh, wait, hm, hmm or true | short reactions that depend on the previous sentence |
+| Minimum answer length | 15 words | keeps answers with enough of his style |
+| Maximum answer length | 250 words | keeps training sequences short |
+ 
+Further clean-up of the filtered pairs: cut-off answers trimmed, event moderation removed, and duplicate pairs removed. Duplicates exist because the blog publishes some events twice, once in parts and once as an all-in-one post (for example Joe Rogan Experience #1169 and #1470). Two pairs count as duplicates when the first 200 letters and digits of their answers match; the first one is kept.
+ 
+The thresholds were chosen by comparing runs with different minimums and reading 20 random pairs from each. Lower minimums kept many fragments such as the question "Right." with the answer "At least, or on that side.", so the final dataset is smaller but cleaner. The comparison is in `report.pdf`.
+ 
+### Split
+ 
+The data is split **by interview (post), not by pair**, with a fixed random seed (42). A random split by pair would put neighbouring questions of the same conversation in both training and test data, and the test results would look better than they are. No interview appears in more than one split.
 
 | Split | Pairs | Used for |
 |---|---|---|
 | train | 642 | fine tuning |
 | val | 99 | validation loss and checkpoint selection |
 | test | 85 | evaluation only, never used in training |
+
+The shares are not exactly 80/10/10 because interviews have different numbers of pairs.
+ 
+### Record format
+ 
+Each record in `data/elon_qa.json` has these fields:
+ 
+- `id`: running number
+- `source`: the transcript post the pair comes from
+- `split`: `train`, `val` or `test`
+- `question`: the interviewer's turn
+- `answer`: Elon Musk's turn
+ 
+Example pair (answer in full):
+ 
+> **Question:** How fast does it actually go?
+> **Answer:** Well, when it's running at full speed, you can't actually see the cells without a strobe light. They're just blur.
+ 
+### Known limitations of the data
+ 
+- Some questions still refer to the conversation before them (for example "How do you feel about that?").
+- Audience members, co-hosts and family members count as questioners, not only interviewers.
+- The transcripts were written by the blog's authors, so transcription typos can remain.
+- Long podcasts (Joe Rogan) make up a large share of the pairs, so the style leans towards casual podcast speech.
+- Answers over 250 words were dropped, so very long explanations are under-represented.
 
 ## Fine tuning
 
