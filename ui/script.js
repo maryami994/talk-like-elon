@@ -1,5 +1,5 @@
 // Replace this with your public GitHub Codespaces port 8000 URL.
-const API_BASE_URL = "https://supreme-space-couscous-pj745754qj6xhxgp-8000.app.github.dev";
+const API_BASE_URL = "https://glowing-trout-v6p9jpj97rv5fwwrp-8000.app.github.dev";
 
 const form = document.getElementById("chat-form");
 const questionInput = document.getElementById("question");
